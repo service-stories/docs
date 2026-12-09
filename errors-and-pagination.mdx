@@ -1,6 +1,6 @@
 ---
 title: "Errors and pagination"
-description: "Status codes the API returns, rate limits, and how to page through list endpoints."
+description: "Status codes, IDs, rate limits, and how to page through and sort list endpoints."
 keywords: ["errors", "status codes", "rate limits", "429", "pagination", "page", "pageSize", "404", "401"]
 ---
 
@@ -10,16 +10,31 @@ The API uses standard HTTP status codes. Error bodies are JSON with a `message`.
 
 | Status | When | Example body |
 |---|---|---|
-| `400` | An ID, query parameter or body field is invalid, or `companyId` is missing on a list endpoint. | `{ "message": "companyId is required." }` |
-| `401` | The `x-user-api-key` header is missing, or the key is unknown or its user is inactive. See [Authentication](/authentication). | `{ "error": "Unauthorized", "message": "Invalid API key" }` |
+| `400` | An ID is malformed or has the wrong prefix, a query parameter or body field is invalid, or `companyId` is missing on a list endpoint. See [IDs](#ids). | `{ "message": "Invalid company ID" }` |
+| `401` | The `x-developer-api-key` header is missing, or the key is unknown, revoked, or its creator left the company. See [Authentication](/authentication). | `{ "error": "Unauthorized", "message": "Invalid API key" }` |
 | `402` | Story generation: the company has no active plan. See [Plan errors](#plan-errors). | `{ "error_code": "PLAN_SELECTION_REQUIRED", "message": "...", "requiresPlanSelection": true }` |
-| `403` | Story generation: you don't have the **Editor** role in that company, or the location reached its monthly story limit. | `{ "error": "USAGE_LIMIT_REACHED", "message": "..." }` |
+| `403` | Story generation: the key's creator is below the **Editor** role in the key's company, or the location reached its monthly story limit. | `{ "error": "USAGE_LIMIT_REACHED", "message": "..." }` |
 | `404` | The item doesn't exist, or your API key can't access it. | `{ "message": "Service ticket not found" }` |
 | `429` | You went over a rate limit. See [Rate limits](#rate-limits). | `{ "message": "Too many requests. Please wait a minute and try again.", "error_code": "RATE_LIMITED" }` |
 
 <Note>
   The API returns `404`, not `403`, for items outside your API key's companies. This way, an API key can't tell whether an item it can't access exists.
 </Note>
+
+## IDs
+
+Every ID is a string with a type prefix, followed by 16 hexadecimal characters, for example `cmp_e97034d825f567cb`.
+
+| Prefix | Type |
+|---|---|
+| `cmp_` | Company |
+| `loc_` | Location |
+| `tkt_` | Service ticket |
+| `sty_` | Service story |
+
+- An ID in the URL path that's malformed or has the wrong prefix returns `400`, for example `{ "message": "Invalid ticket ID" }`.
+- The same problem in a filter, such as `companyId`, returns `400` with `"message": "Invalid query parameters"` and the reason in `errors`.
+- A valid ID that your API key can't access returns `404`.
 
 ### Plan errors
 
@@ -92,7 +107,7 @@ The API limits how many requests you can make:
 
 | Limit | Applies to | Window |
 |---|---|---|
-| 120 requests | Each User API key | 1 minute |
+| 120 requests | Each API key | 1 minute |
 | 30 failed requests (`401` or `404`) | Each IP address | 15 minutes |
 
 When you go over a limit, the API returns `429` until the window resets:
@@ -133,15 +148,16 @@ Every list response has the same shape: `items` first, then the page details. Fo
 {
   "items": [
     {
-      "id": "9031",
+      "id": "sty_4c2e8a1f9b7d3e05",
       "version": 2,
       "updatedAt": "2026-11-20T15:04:12.000Z",
-      "companyId": "7",
-      "ticketId": "5012",
-      "locationId": "15",
+      "companyId": "cmp_e97034d825f567cb",
+      "ticketId": "tkt_9a8b7c6d5e4f3a21",
+      "locationId": "loc_3b1f9a2c7d4e8f60",
       "platform": "blog",
       "status": "draft",
-      "title": "Why your water heater makes a popping sound",
+      "title": "Why your brakes grind and when to replace the pads",
+      "excerpt": "A grinding noise when you brake usually means the pads are worn down to the metal. On this 2019 Toyota Camry, the front pads were gone and the rotors were scored, so we…",
       "scheduledFor": null,
       "publishedDate": null
     }
@@ -156,6 +172,35 @@ Every list response has the same shape: `items` first, then the page details. Fo
 To get every item, request `page=1`, then increase `page` until it equals `totalPages`:
 
 ```bash
-curl "https://api.servicestories.com/api/developer/v1/service-stories?companyId=7&page=2&pageSize=100" \
-  -H "x-user-api-key: $SS_API_KEY"
+curl "https://api.servicestories.com/api/developer/v1/service-stories?companyId=cmp_e97034d825f567cb&page=2&pageSize=100" \
+  -H "x-developer-api-key: $SS_API_KEY"
+```
+
+## Sorting
+
+List endpoints that support sorting take a `sort` parameter in the form `field_direction`, where the direction is `asc` or `desc`. To sort by several fields, separate them with commas:
+
+```bash
+curl "https://api.servicestories.com/api/developer/v1/service-tickets?companyId=cmp_e97034d825f567cb&sort=sales_desc,date_desc" \
+  -H "x-developer-api-key: $SS_API_KEY"
+```
+
+| Endpoint | Options | Default |
+|---|---|---|
+| `GET /companies` | `name_asc`, `name_desc` | `name_asc` |
+| `GET /service-tickets` | `date_asc`, `date_desc`, `sales_asc`, `sales_desc` | `date_desc` (by completed date) |
+
+An unknown value returns `400` and lists the allowed options:
+
+```json
+{
+  "message": "Invalid query parameters",
+  "errors": [
+    {
+      "code": "custom",
+      "path": ["sort"],
+      "message": "Invalid sort \"size_asc\". Use one of: date_asc, date_desc, sales_asc, sales_desc"
+    }
+  ]
+}
 ```

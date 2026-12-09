@@ -13,6 +13,8 @@ Service Stories turns completed service jobs into content, such as blog posts an
 - **Read stories** with their full content, images and SEO fields, ready to publish.
 - **Start story generation** for a ticket, the same as the **Generate** button in the app.
 
+A company is what the Service Stories app shows as a workspace.
+
 ## Who it's for
 
 - **Shops and service businesses** that want to publish their stories on their own website.
@@ -26,7 +28,7 @@ Send every request to:
 https://api.servicestories.com/api/developer/v1
 ```
 
-All requests and responses use JSON. IDs are strings. Dates are ISO 8601 strings, or `null`.
+All requests and responses use JSON. IDs are strings with a type prefix, such as `cmp_e97034d825f567cb` for a company. Dates are ISO 8601 strings, or `null`.
 
 ## Next steps
 
@@ -35,7 +37,7 @@ All requests and responses use JSON. IDs are strings. Dates are ISO 8601 strings
     Make your first request and fetch a blog post in a few minutes.
   </Card>
   <Card title="Authentication" icon="key" href="/authentication">
-    Get a User API key and send it with every request.
+    Get an API key and send it with every request.
   </Card>
   <Card title="Errors and pagination" icon="triangle-exclamation" href="/errors-and-pagination">
     Handle error responses and page through lists.

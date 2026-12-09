@@ -14,9 +14,9 @@ servers:
   - url: https://api-staging.servicestories.com/api/developer/v1
     description: Staging
 
-# Every endpoint needs a User API key in the x-user-api-key header.
+# Every endpoint needs an API key in the x-developer-api-key header.
 security:
-  - userKey: []
+  - apiKey: []
 
 tags:
   - name: Account
@@ -34,7 +34,9 @@ paths:
       tags: [Account]
       summary: Get current account
       operationId: getMe
-      description: Checks that your API key works. Returns the user who owns the key and every company they can access.
+      description: >-
+        Checks that your API key works. Returns the company that owns the key and, if that company is
+        an agency, its connected customer companies.
       responses:
         "200":
           description: Your API key is valid.
@@ -53,11 +55,25 @@ paths:
       summary: List companies
       operationId: listCompanies
       description: >-
-        Lists the companies your API key can access, sorted by `id` (lowest first).
-        Disconnected companies are not included.
+        Lists the companies your API key can access: the key's own company and, for an agency,
+        its connected customer companies. Disconnected companies are not included.
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
+        - name: q
+          in: query
+          description: Only companies whose name contains this text.
+          schema:
+            type: string
+            maxLength: 100
+            example: auto
+        - name: sort
+          in: query
+          description: "Sort order: `name_asc` (default) or `name_desc`."
+          schema:
+            type: string
+            enum: [name_asc, name_desc]
+            default: name_asc
       responses:
         "200":
           description: A page of companies.
@@ -82,10 +98,10 @@ paths:
         - name: id
           in: path
           required: true
-          description: The company ID.
+          description: The company ID, starting with `cmp_`.
           schema:
             type: string
-            example: "7"
+            example: cmp_e97034d825f567cb
       responses:
         "200":
           description: The company.
@@ -94,7 +110,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Company"
         "400":
-          description: The company ID isn't a number.
+          description: The ID isn't a valid company ID.
           content:
             application/json:
               schema:
@@ -103,16 +119,16 @@ paths:
                 message: Invalid company ID
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "404":
-          description: The company doesn't exist, or your API key can't access it.
+          description: Your API key can't access this company, or it doesn't exist.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageError"
               example:
                 message: Company not found
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /service-tickets:
     get:
@@ -120,20 +136,17 @@ paths:
       summary: List service tickets
       operationId: listServiceTickets
       description: >-
-        Lists one company's completed service tickets, newest `completedDate` first.
-        Tickets with the same `completedDate` are ordered by `id` (highest first), so the order is stable.
-        Call `GET /companies` first to find the `companyId`. To get recent jobs, use `dateFrom`.
-        Tickets contain no customer or staff names, emails, or sales totals.
+        Lists a company's completed service tickets, newest first. To get recent jobs, use `dateFrom`.
       parameters:
         - $ref: "#/components/parameters/CompanyIdQuery"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
         - name: locationId
           in: query
-          description: Only tickets from this location.
+          description: Only tickets from this location (`loc_` ID).
           schema:
             type: string
-            example: "15"
+            example: loc_3b1f9a2c7d4e8f60
         - name: dateFrom
           in: query
           description: Only tickets completed on or after this date (`YYYY-MM-DD`).
@@ -154,6 +167,55 @@ paths:
           schema:
             type: string
             enum: ["true", "false"]
+        - name: q
+          in: query
+          description: >-
+            Search text. Matches the customer concern, service writer and technician names, service types,
+            and the location's city, state and street address.
+          schema:
+            type: string
+            maxLength: 100
+            example: brake
+        - name: assetYear
+          in: query
+          description: Only vehicles whose year contains this text.
+          schema:
+            type: string
+            example: "2019"
+        - name: assetMake
+          in: query
+          description: Only vehicles whose make contains this text.
+          schema:
+            type: string
+            example: Toyota
+        - name: assetModel
+          in: query
+          description: Only vehicles whose model contains this text.
+          schema:
+            type: string
+            example: Camry
+        - name: categories
+          in: query
+          description: Comma-separated service category names. Matches tickets in any of them.
+          schema:
+            type: string
+            example: Brakes,Suspension
+        - name: keywords
+          in: query
+          description: Comma-separated SEO keyword names. Matches tickets with any of them.
+          schema:
+            type: string
+            example: brake repair
+        - name: sort
+          in: query
+          description: >-
+            Sort order. One or more of `date_asc`, `date_desc` (default, by completed date),
+            `sales_asc` and `sales_desc`, comma-separated, for example `sales_desc,date_desc`.
+            Tickets with the same sort value are ordered newest first, so the order is stable.
+          schema:
+            type: string
+            default: date_desc
+            example: date_desc
       responses:
         "200":
           description: A page of service tickets.
@@ -165,10 +227,10 @@ paths:
           $ref: "#/components/responses/ListBadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "404":
           $ref: "#/components/responses/CompanyNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /service-tickets/{id}:
     get:
@@ -176,8 +238,7 @@ paths:
       summary: Get a service ticket
       operationId: getServiceTicket
       description: >-
-        Returns one service ticket and a summary of each of its current stories, one per channel.
-        After you start generation, poll this endpoint until `generationStatus` is no longer `generating`.
+        Returns one service ticket and a summary of each of its stories. To get a story's content, call [`GET /service-stories/{id}`](/api-reference/service-stories/get-a-service-story).
       parameters:
         - $ref: "#/components/parameters/TicketId"
       responses:
@@ -191,10 +252,10 @@ paths:
           $ref: "#/components/responses/InvalidTicketId"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "404":
           $ref: "#/components/responses/TicketNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /service-tickets/{id}/generate-stories:
     post:
@@ -202,11 +263,8 @@ paths:
       summary: Generate stories
       operationId: generateStories
       description: >-
-        Starts writing stories for a ticket, one for each channel enabled in its company.
-        This follows the same rules as the **Generate** button in the app.
-        You need the Editor role or higher in the ticket's company, and the company needs an active plan.
-        Generation runs in the background: poll `GET /service-tickets/{id}` until `generationStatus`
-        is no longer `generating`. The new stories then appear in `stories`.
+        Starts writing stories for a ticket, one for each channel the company has turned on.
+        Generation runs in the background: poll [`GET /service-tickets/{id}`](/api-reference/service-tickets/get-a-service-ticket) until `generationStatus` is no longer `generating`.
       parameters:
         - $ref: "#/components/parameters/TicketId"
       requestBody:
@@ -231,7 +289,7 @@ paths:
                 properties:
                   ticketId:
                     type: string
-                    example: "5012"
+                    example: tkt_9a8b7c6d5e4f3a21
                   storiesToCreate:
                     type: integer
                     description: How many stories are being written.
@@ -249,7 +307,7 @@ paths:
                 properties:
                   ticketId:
                     type: string
-                    example: "5012"
+                    example: tkt_9a8b7c6d5e4f3a21
                   storiesToCreate:
                     type: integer
                     example: 0
@@ -257,7 +315,7 @@ paths:
                     type: string
                     example: No new stories to create
         "400":
-          description: The ID or body is invalid, or the company has no content channels enabled.
+          description: The ID or body is invalid, or the company has no content channels turned on.
           content:
             application/json:
               schema:
@@ -266,7 +324,7 @@ paths:
                   - $ref: "#/components/schemas/CodedError"
               examples:
                 noChannels:
-                  summary: No channels enabled
+                  summary: No channels turned on
                   value:
                     error: NO_PLATFORMS_ENABLED
                     message: Enable at least one content channel before generating stories.
@@ -278,7 +336,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "402":
           description: >-
-            The ticket's company has no active plan. Only this company is checked, so you can still
+            The ticket's company has no active plan. Generating uses the company's plan credits, the same
+            as the **Generate** button in the app. Only this company is checked, so you can still
             generate stories for your other companies. Reading companies, tickets and stories
             doesn't need an active plan.
           content:
@@ -307,7 +366,9 @@ paths:
                     requiresPlanSelection: true
                     currentPlanStatus: trialing
         "403":
-          description: You don't have the Editor role in this company, or the location reached its monthly story limit.
+          description: >-
+            The person who created the API key needs the Editor role or higher in the key's company,
+            or the location reached its monthly story limit.
           content:
             application/json:
               schema:
@@ -335,29 +396,26 @@ paths:
       summary: List service stories
       operationId: listServiceStories
       description: >-
-        Lists one company's story summaries, newest first. Each story appears once, as its latest saved version.
-        Call `GET /companies` first to find the `companyId`.
-        The list doesn't include the story content. To get the content, call
-        `GET /service-stories/{id}` with the story's `id`.
+        Lists a company's stories, newest first. This is a summary. To get the story's content, call [`GET /service-stories/{id}`](/api-reference/service-stories/get-a-service-story).
       parameters:
         - $ref: "#/components/parameters/CompanyIdQuery"
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
         - name: ticketId
           in: query
-          description: Only stories written from this service ticket.
+          description: Only stories written from this service ticket (`tkt_` ID).
           schema:
             type: string
-            example: "5012"
+            example: tkt_9a8b7c6d5e4f3a21
         - name: locationId
           in: query
-          description: Only stories from this location.
+          description: Only stories from this location (`loc_` ID).
           schema:
             type: string
-            example: "15"
+            example: loc_3b1f9a2c7d4e8f60
         - name: platform
           in: query
-          description: Only stories for this channel, for example `blog`, `website`, `facebook` or `linkedin`.
+          description: "Only stories for this channel: `blog`, `facebook`, `linkedin`, `instagram` or `googlebusiness`."
           schema:
             type: string
             example: blog
@@ -377,10 +435,10 @@ paths:
           $ref: "#/components/responses/ListBadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "404":
           $ref: "#/components/responses/CompanyNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /service-stories/{id}:
     get:
@@ -388,20 +446,15 @@ paths:
       summary: Get a service story
       operationId: getServiceStory
       description: >-
-        Returns one story with its full content, ready to publish.
-        You always get the latest saved version. The story `id` stays the same when the story is edited;
-        `version` and `updatedAt` show which version you got. If you pass an ID from an older version,
-        you get the latest version, with the story's current `id`.
-        Blog and website stories include HTML and SEO fields; social posts include the post text.
-        Reading a story doesn't change it or mark it as published.
+        Returns one story with its full content, ready to publish. Reading a story doesn't mark it as posted or viewed.
       parameters:
         - name: id
           in: path
           required: true
-          description: The story ID.
+          description: The story ID, starting with `sty_`.
           schema:
             type: string
-            example: "9031"
+            example: sty_4c2e8a1f9b7d3e05
       responses:
         "200":
           description: The story.
@@ -415,51 +468,52 @@ paths:
                 blog:
                   summary: Blog story
                   value:
-                    id: "9031"
+                    id: sty_4c2e8a1f9b7d3e05
                     version: 2
                     updatedAt: "2026-11-20T15:04:12.000Z"
-                    companyId: "7"
-                    ticketId: "5012"
-                    locationId: "15"
+                    companyId: cmp_e97034d825f567cb
+                    ticketId: tkt_9a8b7c6d5e4f3a21
+                    locationId: loc_3b1f9a2c7d4e8f60
                     platform: blog
                     status: draft
-                    title: Why your water heater makes a popping sound
+                    title: Why your brakes grind and when to replace the pads
+                    excerpt: "A grinding noise when you brake usually means the pads are worn down to the metal. On this 2019 Toyota Camry, the front pads were gone and the rotors were scored, so we…"
                     scheduledFor: null
                     publishedDate: null
                     author: Jane Smith
                     images:
-                      - id: "331"
-                        url: https://api.servicestories.com/api/public/media-assets/331/water-heater.jpg
+                      - url: https://api.servicestories.com/api/public/media-assets/41/front-brake-replacement.jpg
                         type: image
-                        altText: Technician flushing a water heater tank
-                        displayName: water-heater.jpg
-                    featuredImage: https://api.servicestories.com/api/public/media-assets/331/water-heater.jpg
-                    slug: why-your-water-heater-makes-a-popping-sound
-                    contentHtml: "<p>A popping sound usually means sediment has built up...</p>"
-                    seoTitle: Water heater popping sound | Acme Plumbing
-                    metaDescription: Learn what causes a popping water heater and how a flush fixes it.
-                    structuredData: '{"@context":"https://schema.org","@type":"BlogPosting","headline":"Why your water heater makes a popping sound"}'
+                        altText: Technician fitting new front brake pads and rotors
+                        displayName: front-brake-replacement.jpg
+                    featuredImage: https://api.servicestories.com/api/public/media-assets/41/front-brake-replacement.jpg
+                    slug: why-your-brakes-grind-and-when-to-replace-the-pads
+                    contentHtml: "<p>A grinding noise when you brake usually means the pads are worn down to the metal...</p>"
+                    seoTitle: Why brakes grind | Acme Auto Repair
+                    metaDescription: Learn why brakes grind, and when to replace the pads and rotors.
+                    structuredData: '{"@context":"https://schema.org","@type":"BlogPosting","headline":"Why your brakes grind and when to replace the pads"}'
                 social:
                   summary: Social post
                   value:
-                    id: "9034"
+                    id: sty_8d1b6f0e2a9c4b73
                     version: 1
                     updatedAt: "2026-11-21T09:12:40.000Z"
-                    companyId: "7"
-                    ticketId: "5012"
-                    locationId: "15"
+                    companyId: cmp_e97034d825f567cb
+                    ticketId: tkt_9a8b7c6d5e4f3a21
+                    locationId: loc_3b1f9a2c7d4e8f60
                     platform: facebook
                     status: scheduled
                     title: null
+                    excerpt: "Hear grinding when you brake? Our team just replaced the worn front pads and scored rotors on a 2019 Toyota Camry. Smooth, quiet stops again."
                     scheduledFor: "2026-12-02T15:00:00.000Z"
                     publishedDate: null
                     author: Jane Smith
                     images: []
                     featuredImage: null
-                    bodyContent: Heard a popping sound from your water heater? Here's what our team found this week...
-                    cta: Book a water heater check today.
+                    bodyContent: "Hear grinding when you brake? Our team just replaced the worn front pads and scored rotors on a 2019 Toyota Camry. Smooth, quiet stops again."
+                    cta: Book a brake check today.
         "400":
-          description: The story ID isn't a number.
+          description: The ID isn't a valid story ID.
           content:
             application/json:
               schema:
@@ -468,26 +522,26 @@ paths:
                 message: Invalid story ID
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "404":
-          description: The story doesn't exist, or your API key can't access it.
+          description: Your API key can't access this story, or it doesn't exist.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageError"
               example:
                 message: Service story not found
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
 components:
   securitySchemes:
-    userKey:
+    apiKey:
       type: apiKey
       in: header
-      name: x-user-api-key
+      name: x-developer-api-key
       description: >-
-        Your User API key. It can access every company you're a member of, except disconnected ones.
-        The Service Stories team issues it. Treat it like a password.
+        Your API key, starting with `ss_api_`. It can access its own company and, for an agency,
+        that agency's connected customer companies. Contact Service Stories to get an API key.
 
   parameters:
     CompanyIdQuery:
@@ -495,11 +549,11 @@ components:
       in: query
       required: true
       description: >-
-        The company to list from. Call `GET /companies` to find it.
+        The company to list from (`cmp_` ID). Call `GET /companies` to find it.
         Returns 404 if your API key can't access the company.
       schema:
         type: string
-        example: "7"
+        example: cmp_e97034d825f567cb
     Page:
       name: page
       in: query
@@ -521,10 +575,10 @@ components:
       name: id
       in: path
       required: true
-      description: The service ticket ID.
+      description: The service ticket ID, starting with `tkt_`.
       schema:
         type: string
-        example: "5012"
+        example: tkt_9a8b7c6d5e4f3a21
 
   headers:
     RateLimit-Limit:
@@ -545,7 +599,7 @@ components:
 
   responses:
     BadRequest:
-      description: A query parameter is invalid.
+      description: A query parameter is invalid, for example an unknown `sort` value.
       content:
         application/json:
           schema:
@@ -553,14 +607,11 @@ components:
           example:
             message: Invalid query parameters
             errors:
-              - origin: number
-                code: too_big
-                maximum: 100
-                inclusive: true
-                path: [pageSize]
-                message: "Too big: expected number to be <=100"
+              - code: custom
+                path: [sort]
+                message: 'Invalid sort "size_asc". Use one of: name_asc, name_desc'
     ListBadRequest:
-      description: "`companyId` is missing, or a query parameter is invalid."
+      description: "`companyId` is missing, or a query parameter is invalid (including a malformed ID or an unknown `sort` value)."
       content:
         application/json:
           schema:
@@ -570,8 +621,16 @@ components:
               summary: companyId missing
               value:
                 message: companyId is required.
+            invalidId:
+              summary: Malformed ID in a filter
+              value:
+                message: Invalid query parameters
+                errors:
+                  - code: custom
+                    path: [companyId]
+                    message: Invalid company ID
             invalidQuery:
-              summary: Invalid query parameter
+              summary: pageSize over 100
               value:
                 message: Invalid query parameters
                 errors:
@@ -582,7 +641,7 @@ components:
                     path: [pageSize]
                     message: "Too big: expected number to be <=100"
     InvalidTicketId:
-      description: The ticket ID isn't a number.
+      description: The ID isn't a valid ticket ID.
       content:
         application/json:
           schema:
@@ -590,7 +649,9 @@ components:
           example:
             message: Invalid ticket ID
     Unauthorized:
-      description: The `x-user-api-key` header is missing, or the key is unknown or belongs to an inactive user.
+      description: >-
+        The `x-developer-api-key` header is missing, or the key is invalid: unknown, revoked,
+        or its creator is no longer an active member of the company.
       content:
         application/json:
           schema:
@@ -625,7 +686,7 @@ components:
             message: Too many requests. Please wait a minute and try again.
             error_code: RATE_LIMITED
     CompanyNotFound:
-      description: Your API key can't access the company in `companyId`.
+      description: Your API key can't access the company in `companyId`, or it doesn't exist.
       content:
         application/json:
           schema:
@@ -633,7 +694,7 @@ components:
           example:
             message: Company not found
     TicketNotFound:
-      description: The ticket doesn't exist, or your API key can't access it.
+      description: Your API key can't access this ticket, or it doesn't exist.
       content:
         application/json:
           schema:
@@ -642,33 +703,50 @@ components:
             message: Service ticket not found
 
   schemas:
-    Account:
+    CompanyRef:
       type: object
-      required: [id, firstName, lastName, companies]
+      required: [id, name]
       properties:
         id:
           type: string
-          description: ID of the user who owns the API key.
-          example: "108"
-        firstName:
+          example: cmp_e97034d825f567cb
+        name:
           type: [string, "null"]
-          example: Sam
-        lastName:
-          type: [string, "null"]
-          example: Lee
-        companies:
+          example: Acme Auto Repair
+
+    Account:
+      type: object
+      required: [company, customerCompanies]
+      properties:
+        company:
+          type: object
+          description: The company that owns the API key.
+          required: [id, name, isAgency]
+          properties:
+            id:
+              type: string
+              example: cmp_e97034d825f567cb
+            name:
+              type: [string, "null"]
+              example: Bright Local Marketing
+            isAgency:
+              type: boolean
+              description: "`true` when the company is an agency."
+        customerCompanies:
           type: array
-          description: Every company the API key can access, sorted by `id`.
+          description: >-
+            The companies connected to the agency as its customers. The key's own company is not in
+            this list. A key from a company that isn't an agency gets an empty list.
           items:
-            type: object
-            required: [id, name]
-            properties:
-              id:
-                type: string
-                example: "7"
-              name:
-                type: [string, "null"]
-                example: Acme Plumbing
+            $ref: "#/components/schemas/CompanyRef"
+      example:
+        company:
+          id: cmp_e97034d825f567cb
+          name: Bright Local Marketing
+          isAgency: true
+        customerCompanies:
+          - id: cmp_1f2e3d4c5b6a7980
+            name: Acme Auto Repair
 
     CompanyList:
       type: object
@@ -688,11 +766,11 @@ components:
           $ref: "#/components/schemas/TotalPages"
       example:
         items:
-          - id: "7"
-            name: Acme Plumbing
-            websiteUrl: https://acmeplumbing.com
+          - id: cmp_1f2e3d4c5b6a7980
+            name: Acme Auto Repair
+            websiteUrl: https://acmeautorepair.com
             locations:
-              - id: "15"
+              - id: loc_3b1f9a2c7d4e8f60
                 name: Downtown
                 city: Denver
                 state: CO
@@ -719,17 +797,20 @@ components:
           $ref: "#/components/schemas/TotalPages"
       example:
         items:
-          - id: "5012"
-            companyId: "7"
-            locationId: "15"
-            title: Water heater flush and anode replacement
-            summary: Flushed sediment from a 50-gallon tank and replaced a worn anode rod.
+          - id: tkt_9a8b7c6d5e4f3a21
+            companyId: cmp_e97034d825f567cb
+            locationId: loc_3b1f9a2c7d4e8f60
+            title: Front brake pad and rotor replacement
+            summary: Replaced worn front brake pads and scored rotors on a 2019 Toyota Camry.
             completedDate: "2026-11-18T21:30:00.000Z"
-            customerConcern: Popping noise from water heater
-            services: [Water heater flush, Anode rod replacement]
-            vehicle: null
+            customerConcern: Grinding noise when braking
+            services: [Front brake pads, Front rotors]
+            vehicle:
+              year: "2019"
+              make: Toyota
+              model: Camry
             hasStories: true
-            generationStatus: null
+            generationStatus: completed
         page: 1
         pageSize: 25
         totalCount: 42
@@ -753,16 +834,29 @@ components:
           $ref: "#/components/schemas/TotalPages"
       example:
         items:
-          - id: "9031"
+          - id: sty_4c2e8a1f9b7d3e05
             version: 2
             updatedAt: "2026-11-20T15:04:12.000Z"
-            companyId: "7"
-            ticketId: "5012"
-            locationId: "15"
+            companyId: cmp_e97034d825f567cb
+            ticketId: tkt_9a8b7c6d5e4f3a21
+            locationId: loc_3b1f9a2c7d4e8f60
             platform: blog
             status: draft
-            title: Why your water heater makes a popping sound
+            title: Why your brakes grind and when to replace the pads
+            excerpt: "A grinding noise when you brake usually means the pads are worn down to the metal. On this 2019 Toyota Camry, the front pads were gone and the rotors were scored, so we…"
             scheduledFor: null
+            publishedDate: null
+          - id: sty_8d1b6f0e2a9c4b73
+            version: 1
+            updatedAt: "2026-11-21T09:12:40.000Z"
+            companyId: cmp_e97034d825f567cb
+            ticketId: tkt_9a8b7c6d5e4f3a21
+            locationId: loc_3b1f9a2c7d4e8f60
+            platform: facebook
+            status: scheduled
+            title: null
+            excerpt: "Hear grinding when you brake? Our team just replaced the worn front pads and scored rotors on a 2019 Toyota Camry. Smooth, quiet stops again."
+            scheduledFor: "2026-12-02T15:00:00.000Z"
             publishedDate: null
         page: 1
         pageSize: 25
@@ -792,7 +886,7 @@ components:
       properties:
         id:
           type: string
-          example: "15"
+          example: loc_3b1f9a2c7d4e8f60
         name:
           type: [string, "null"]
           example: Downtown
@@ -810,16 +904,16 @@ components:
       properties:
         id:
           type: string
-          example: "7"
+          example: cmp_e97034d825f567cb
         name:
           type: [string, "null"]
-          example: Acme Plumbing
+          example: Acme Auto Repair
         websiteUrl:
           type: [string, "null"]
-          example: https://acmeplumbing.com
+          example: https://acmeautorepair.com
         locations:
           type: array
-          description: Connected locations, sorted by `id`.
+          description: Connected locations.
           items:
             $ref: "#/components/schemas/Location"
 
@@ -829,20 +923,20 @@ components:
       properties:
         id:
           type: string
-          example: "5012"
+          example: tkt_9a8b7c6d5e4f3a21
         companyId:
           type: string
-          example: "7"
+          example: cmp_e97034d825f567cb
         locationId:
           type: string
-          example: "15"
+          example: loc_3b1f9a2c7d4e8f60
         title:
           type: [string, "null"]
-          example: Water heater flush and anode replacement
+          example: Front brake pad and rotor replacement
         summary:
           type: [string, "null"]
           description: A short AI-written preview of the job.
-          example: Flushed sediment from a 50-gallon tank and replaced a worn anode rod.
+          example: Replaced worn front brake pads and scored rotors on a 2019 Toyota Camry.
         completedDate:
           type: [string, "null"]
           format: date-time
@@ -850,13 +944,13 @@ components:
         customerConcern:
           type: [string, "null"]
           description: What the customer reported.
-          example: Popping noise from water heater
+          example: Grinding noise when braking
         services:
           type: array
           description: Names of the services performed.
           items:
             type: string
-          example: [Water heater flush, Anode rod replacement]
+          example: [Front brake pads, Front rotors]
         vehicle:
           description: The vehicle worked on, for auto shops. `null` for other businesses.
           oneOf:
@@ -879,9 +973,11 @@ components:
           example: true
         generationStatus:
           type: [string, "null"]
-          enum: [generating, failed, null]
-          description: "`generating` while stories are being written, `failed` if the last run failed, otherwise `null`."
-          example: null
+          enum: [generating, completed, partial, failed, null]
+          description: >-
+            Story generation status: `generating` while stories are being written, `completed` when all succeeded,
+            `partial` when some channels failed, `failed` when all failed, `null` if generation never ran.
+          example: completed
 
     ServiceTicketDetail:
       allOf:
@@ -894,6 +990,46 @@ components:
               description: Summaries of the ticket's current stories, one per channel.
               items:
                 $ref: "#/components/schemas/StorySummary"
+      example:
+        id: tkt_9a8b7c6d5e4f3a21
+        companyId: cmp_e97034d825f567cb
+        locationId: loc_3b1f9a2c7d4e8f60
+        title: Front brake pad and rotor replacement
+        summary: Replaced worn front brake pads and scored rotors on a 2019 Toyota Camry.
+        completedDate: "2026-11-18T21:30:00.000Z"
+        customerConcern: Grinding noise when braking
+        services: [Front brake pads, Front rotors]
+        vehicle:
+          year: "2019"
+          make: Toyota
+          model: Camry
+        hasStories: true
+        generationStatus: completed
+        stories:
+          - id: sty_4c2e8a1f9b7d3e05
+            version: 2
+            updatedAt: "2026-11-20T15:04:12.000Z"
+            companyId: cmp_e97034d825f567cb
+            ticketId: tkt_9a8b7c6d5e4f3a21
+            locationId: loc_3b1f9a2c7d4e8f60
+            platform: blog
+            status: draft
+            title: Why your brakes grind and when to replace the pads
+            excerpt: "A grinding noise when you brake usually means the pads are worn down to the metal. On this 2019 Toyota Camry, the front pads were gone and the rotors were scored, so we…"
+            scheduledFor: null
+            publishedDate: null
+          - id: sty_8d1b6f0e2a9c4b73
+            version: 1
+            updatedAt: "2026-11-21T09:12:40.000Z"
+            companyId: cmp_e97034d825f567cb
+            ticketId: tkt_9a8b7c6d5e4f3a21
+            locationId: loc_3b1f9a2c7d4e8f60
+            platform: facebook
+            status: scheduled
+            title: null
+            excerpt: "Hear grinding when you brake? Our team just replaced the worn front pads and scored rotors on a 2019 Toyota Camry. Smooth, quiet stops again."
+            scheduledFor: "2026-12-02T15:00:00.000Z"
+            publishedDate: null
 
     StoryStatus:
       type: string
@@ -901,40 +1037,49 @@ components:
 
     StorySummary:
       type: object
-      required: [id, version, updatedAt, companyId, ticketId, locationId, platform, status, title, scheduledFor, publishedDate]
+      required: [id, version, updatedAt, companyId, ticketId, locationId, platform, status, title, excerpt, scheduledFor, publishedDate]
       properties:
         id:
           type: string
-          description: The story ID. It stays the same when the story is edited.
-          example: "9031"
+          description: The story ID. It never changes when the story is edited.
+          example: sty_4c2e8a1f9b7d3e05
         version:
           type: integer
-          description: The version number. It goes up by 1 each time the story is saved.
+          description: The version number. It goes up by 1 each time the story is saved. You always get the current saved version.
           example: 2
         updatedAt:
           type: string
           format: date-time
-          description: When the latest version was saved.
+          description: When the current version was saved.
           example: "2026-11-20T15:04:12.000Z"
         companyId:
           type: string
-          example: "7"
+          example: cmp_e97034d825f567cb
         ticketId:
           type: string
-          example: "5012"
+          example: tkt_9a8b7c6d5e4f3a21
         locationId:
           type: string
-          example: "15"
+          example: loc_3b1f9a2c7d4e8f60
         platform:
           type: [string, "null"]
-          description: The channel, for example `blog`, `website`, `facebook` or `linkedin`.
+          description: "The channel: `blog`, `facebook`, `linkedin`, `instagram` or `googlebusiness`."
           example: blog
         status:
           $ref: "#/components/schemas/StoryStatus"
         title:
           type: [string, "null"]
-          description: The story title. `null` for social posts.
-          example: Why your water heater makes a popping sound
+          description: >-
+            Blog stories have a title. Social media posts (Facebook, Instagram, Google Business) usually
+            don't, so `title` is `null`. Use `excerpt` to show what the post is about.
+          example: Why your brakes grind and when to replace the pads
+        excerpt:
+          type: [string, "null"]
+          description: >-
+            A plain-text preview of the story, with no HTML. Up to 170 characters, cut at a whole word
+            and ending with "…" when shortened. For blog stories it starts after the title.
+            `null` only when the story has no text yet.
+          example: "A grinding noise when you brake usually means the pads are worn down to the metal. On this 2019 Toyota Camry, the front pads were gone and the rotors were scored, so we…"
         scheduledFor:
           type: [string, "null"]
           format: date-time
@@ -946,24 +1091,25 @@ components:
 
     Image:
       type: object
-      required: [id, url, type, altText, displayName]
+      required: [url, type, altText, displayName]
       properties:
-        id:
-          type: string
-          example: "331"
         url:
           type: string
-          description: Public URL. You can link to it or download it.
-          example: https://api.servicestories.com/api/public/media-assets/331/water-heater.jpg
+          description: >-
+            A public, permanent link to the image. It needs no API key and ends in the file extension,
+            such as `.jpg`, so it works in `<img src>` and with WordPress's standard "import image from URL"
+            (`media_sideload_image`).
+          example: https://api.servicestories.com/api/public/media-assets/41/front-brake-replacement.jpg
         type:
           type: string
           example: image
         altText:
           type: [string, "null"]
-          example: Technician flushing a water heater tank
+          description: Use this as the image's alt text.
+          example: Technician fitting new front brake pads and rotors
         displayName:
           type: string
-          example: water-heater.jpg
+          example: front-brake-replacement.jpg
 
     StoryCommon:
       allOf:
@@ -976,16 +1122,23 @@ components:
               example: Jane Smith
             images:
               type: array
+              description: >-
+                The story's images. For WordPress, we recommend importing each image into the Media Library
+                instead of hotlinking it, and using `altText` as the image's alt text.
               items:
                 $ref: "#/components/schemas/Image"
             featuredImage:
               type: [string, "null"]
-              description: URL of the first image, or `null` if the story has none.
-              example: https://api.servicestories.com/api/public/media-assets/331/water-heater.jpg
+              description: >-
+                URL of the first image, or `null` if the story has none. Like `images[].url`, it's a public,
+                permanent link that needs no API key and ends in the file extension.
+              example: https://api.servicestories.com/api/public/media-assets/41/front-brake-replacement.jpg
 
     BlogStory:
-      title: Blog or website story
-      description: Returned when `platform` is `blog` or `website`.
+      title: Blog story
+      description: >-
+        Returned when `platform` is `blog`. Includes `slug`, `contentHtml`, `seoTitle`,
+        `metaDescription` and `structuredData`.
       allOf:
         - $ref: "#/components/schemas/StoryCommon"
         - type: object
@@ -994,17 +1147,17 @@ components:
             slug:
               type: [string, "null"]
               description: A URL-friendly version of `title`.
-              example: why-your-water-heater-makes-a-popping-sound
+              example: why-your-brakes-grind-and-when-to-replace-the-pads
             contentHtml:
               type: string
               description: The article body as HTML, without the `<h1>`. Use `title` as the post title.
-              example: "<p>A popping sound usually means sediment has built up...</p>"
+              example: "<p>A grinding noise when you brake usually means the pads are worn down to the metal...</p>"
             seoTitle:
               type: [string, "null"]
-              example: Water heater popping sound | Acme Plumbing
+              example: Why brakes grind | Acme Auto Repair
             metaDescription:
               type: [string, "null"]
-              example: Learn what causes a popping water heater and how a flush fixes it.
+              example: Learn why brakes grind, and when to replace the pads and rotors.
             structuredData:
               type: [string, "null"]
               description: >-
@@ -1014,7 +1167,9 @@ components:
 
     SocialStory:
       title: Social post
-      description: Returned for other channels, such as Facebook, LinkedIn and Instagram.
+      description: >-
+        Returned for `facebook`, `linkedin`, `instagram` and `googlebusiness`. Includes `bodyContent` and
+        `cta` instead of the blog fields.
       allOf:
         - $ref: "#/components/schemas/StoryCommon"
         - type: object
@@ -1023,11 +1178,11 @@ components:
             bodyContent:
               type: [string, "null"]
               description: The post text.
-              example: Heard a popping sound from your water heater? Here's what our team found this week...
+              example: "Hear grinding when you brake? Our team just replaced the worn front pads and scored rotors on a 2019 Toyota Camry. Smooth, quiet stops again."
             cta:
               type: [string, "null"]
               description: The call to action.
-              example: Book a water heater check today.
+              example: Book a brake check today.
 
     AuthError:
       type: object
