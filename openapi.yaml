@@ -46,6 +46,8 @@ paths:
                 $ref: "#/components/schemas/Account"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/SubscriptionExpired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -56,7 +58,7 @@ paths:
       operationId: listCompanies
       description: >-
         Lists the companies your API key can access: the key's own company and, for an agency,
-        its connected customer companies. Disconnected companies are not included.
+        its connected customer companies. Disconnected companies, and companies whose subscription ended, are not included.
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
@@ -85,6 +87,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/SubscriptionExpired"
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -119,6 +123,8 @@ paths:
                 message: Invalid company ID
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/SubscriptionExpired"
         "404":
           description: Your API key can't access this company, or it doesn't exist.
           content:
@@ -227,6 +233,8 @@ paths:
           $ref: "#/components/responses/ListBadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/SubscriptionExpired"
         "404":
           $ref: "#/components/responses/CompanyNotFound"
         "429":
@@ -252,6 +260,8 @@ paths:
           $ref: "#/components/responses/InvalidTicketId"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/SubscriptionExpired"
         "404":
           $ref: "#/components/responses/TicketNotFound"
         "429":
@@ -336,17 +346,22 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "402":
           description: >-
-            The ticket's company has no active plan. Generating uses the company's plan credits, the same
-            as the **Generate** button in the app. Only this company is checked, so you can still
-            generate stories for your other companies. Reading companies, tickets and stories
-            doesn't need an active plan.
+            The ticket's company has no plan, its trial ended, or its subscription has expired. Generating uses the
+            company's plan credits, the same as the **Generate** button in the app.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PlanRequiredError"
+                oneOf:
+                  - $ref: "#/components/schemas/SubscriptionExpiredError"
+                  - $ref: "#/components/schemas/PlanRequiredError"
               examples:
+                subscriptionExpired:
+                  summary: Subscription expired
+                  value:
+                    error_code: SUBSCRIPTION_EXPIRED
+                    message: This company's subscription has expired.
                 planSelectionRequired:
-                  summary: No plan
+                  summary: No plan selected
                   value:
                     error_code: PLAN_SELECTION_REQUIRED
                     message: Please select a plan to continue using the platform
@@ -358,13 +373,6 @@ paths:
                     message: Your trial has expired. Please select a plan to continue.
                     requiresPlanSelection: true
                     trialEndDate: "2026-11-20T00:00:00.000Z"
-                subscriptionExpired:
-                  summary: Plan expired or payment failed
-                  value:
-                    error_code: SUBSCRIPTION_EXPIRED
-                    message: Your subscription has expired or payment failed. Please update your plan.
-                    requiresPlanSelection: true
-                    currentPlanStatus: trialing
         "403":
           description: >-
             The person who created the API key needs the Editor role or higher in the key's company,
@@ -435,6 +443,8 @@ paths:
           $ref: "#/components/responses/ListBadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/SubscriptionExpired"
         "404":
           $ref: "#/components/responses/CompanyNotFound"
         "429":
@@ -522,6 +532,8 @@ paths:
                 message: Invalid story ID
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/SubscriptionExpired"
         "404":
           description: Your API key can't access this story, or it doesn't exist.
           content:
@@ -598,6 +610,14 @@ components:
         example: 42
 
   responses:
+    SubscriptionExpired:
+      description: >-
+        The company's subscription has expired. Returned for a connected company whose subscription ended,
+        and for every request if your own company's subscription ended.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/SubscriptionExpiredError"
     BadRequest:
       description: A query parameter is invalid, for example an unknown `sort` value.
       content:
@@ -1238,6 +1258,17 @@ components:
           type: string
           enum: [RATE_LIMITED]
           example: RATE_LIMITED
+
+    SubscriptionExpiredError:
+      type: object
+      required: [error_code, message]
+      properties:
+        error_code:
+          type: string
+          example: SUBSCRIPTION_EXPIRED
+        message:
+          type: string
+          example: This company's subscription has expired.
 
     PlanRequiredError:
       type: object

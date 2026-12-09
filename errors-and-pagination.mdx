@@ -10,12 +10,13 @@ The API uses standard HTTP status codes. Error bodies are JSON with a `message`.
 
 | Status | When | Example body |
 |---|---|---|
-| `400` | An ID is malformed or has the wrong prefix, a query parameter or body field is invalid, or `companyId` is missing on a list endpoint. See [IDs](#ids). | `{ "message": "Invalid company ID" }` |
-| `401` | The `x-developer-api-key` header is missing, or the key is unknown, revoked, or its creator left the company. See [Authentication](/authentication). | `{ "error": "Unauthorized", "message": "Invalid API key" }` |
-| `402` | Story generation: the company has no active plan. See [Plan errors](#plan-errors). | `{ "error_code": "PLAN_SELECTION_REQUIRED", "message": "...", "requiresPlanSelection": true }` |
-| `403` | Story generation: the key's creator is below the **Editor** role in the key's company, or the location reached its monthly story limit. | `{ "error": "USAGE_LIMIT_REACHED", "message": "..." }` |
+| `400` | The request is invalid, for example a malformed ID or a missing `companyId`. The body may include an `errors` array with details. | `{ "message": "Invalid query parameters", "errors": [...] }` |
+| `401` | The API key is missing or invalid. | `{ "error": "Unauthorized", "message": "Missing API key" }`<br/>`{ "error": "Unauthorized", "message": "Invalid API key" }` |
+| `402` | The company's subscription has expired. Returned when you request a company you're connected to (or its tickets or stories) after its subscription ended, and on every request if your own company's subscription ended. See [Subscription errors](#subscription-errors). | `{ "error_code": "SUBSCRIPTION_EXPIRED", "message": "This company's subscription has expired." }` |
+| `403` | You can't generate stories for this ticket. | `{ "message": "You don't have permission to generate stories for this company." }`<br/>`{ "error": "USAGE_LIMIT_REACHED", "message": "..." }` |
 | `404` | The item doesn't exist, or your API key can't access it. | `{ "message": "Service ticket not found" }` |
 | `429` | You went over a rate limit. See [Rate limits](#rate-limits). | `{ "message": "Too many requests. Please wait a minute and try again.", "error_code": "RATE_LIMITED" }` |
+| `500` | Something went wrong on our side. Try again later. | `{ "message": "Internal server error" }` |
 
 <Note>
   The API returns `404`, not `403`, for items outside your API key's companies. This way, an API key can't tell whether an item it can't access exists.
@@ -36,17 +37,23 @@ Every ID is a string with a type prefix, followed by 16 hexadecimal characters, 
 - The same problem in a filter, such as `companyId`, returns `400` with `"message": "Invalid query parameters"` and the reason in `errors`.
 - A valid ID that your API key can't access returns `404`.
 
-### Plan errors
+### Subscription errors
 
-Generating stories needs an active plan in the ticket's company. If the plan isn't active, `POST /service-tickets/{id}/generate-stories` returns `402` with one of these codes:
+The API returns `402` with `SUBSCRIPTION_EXPIRED` in two cases:
 
-| `error_code` | When | Extra field |
-|---|---|---|
-| `PLAN_SELECTION_REQUIRED` | The company has no plan. | None |
-| `TRIAL_EXPIRED` | The company's trial has ended. | `trialEndDate` (ISO 8601) |
-| `SUBSCRIPTION_EXPIRED` | The plan is canceled, past due or unpaid. | `currentPlanStatus` |
+- You request a company you're connected to, or its tickets or stories, after its subscription ended.
+- Your own company's subscription ended. Then every request returns `402`.
 
-Every plan error has `error_code`, `message` and `"requiresPlanSelection": true`:
+```json
+{
+  "error_code": "SUBSCRIPTION_EXPIRED",
+  "message": "This company's subscription has expired."
+}
+```
+
+A company whose subscription ended no longer appears in `GET /me` or `GET /companies`.
+
+Story generation can also return `402` with `PLAN_SELECTION_REQUIRED` (no plan) or `TRIAL_EXPIRED` (trial ended):
 
 <CodeGroup>
 
@@ -67,19 +74,7 @@ Every plan error has `error_code`, `message` and `"requiresPlanSelection": true`
 }
 ```
 
-```json Plan expired
-{
-  "error_code": "SUBSCRIPTION_EXPIRED",
-  "message": "Your subscription has expired or payment failed. Please update your plan.",
-  "requiresPlanSelection": true,
-  "currentPlanStatus": "trialing"
-}
-```
-
 </CodeGroup>
-
-- Each company is checked on its own. One company without an active plan doesn't stop you from generating stories for your other companies.
-- Only story generation needs an active plan. You can still read companies, tickets and stories.
 
 ### Validation errors
 
