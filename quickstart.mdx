@@ -1,47 +1,129 @@
 ---
 title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+description: "Check your API key, find a completed job, and fetch its blog post ready to publish."
+keywords: ["quickstart", "getting started", "curl", "blog post"]
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+This guide takes you from an API key to a blog post you can publish. You use `curl`, but any HTTP client works.
 
 ## Prerequisites
 
-Before you begin, you must have:
+- An API key. See [Authentication](/authentication) to get one.
+- At least one completed service ticket with a blog story in your company.
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+Save your API key in an environment variable so the examples below can use it:
 
-## Get started
+```bash
+export SS_API_KEY="ss_api_your_key"
+```
+
+<Warning>
+  Keep your API key on your server. Never put it in browser code or a public repository.
+</Warning>
+
+## Fetch your first blog post
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Check your API key">
+    Call `GET /me` to confirm your API key works and see the companies it can access.
 
     ```bash
-    npm install your-package
+    curl https://api.servicestories.com/api/developer/v1/me \
+      -H "x-developer-api-key: $SS_API_KEY"
+    ```
+
+    The response shows the company that owns the key. If it's an agency, `customerCompanies` lists its customer companies. For any other company, the list is empty.
+
+    ```json
+    {
+      "company": { "id": "cmp_e97034d825f567cb", "name": "Bright Local Marketing", "isAgency": true },
+      "customerCompanies": [
+        { "id": "cmp_1f2e3d4c5b6a7980", "name": "Acme Auto Repair" }
+      ]
+    }
+    ```
+
+    If you get a `401`, check that you copied the full key and sent it in the `x-developer-api-key` header.
+  </Step>
+  <Step title="Pick a company">
+    List the companies your API key can access, then note the `id` of the one you want. You pass it as `companyId` when you list tickets and stories.
+
+    ```bash
+    curl https://api.servicestories.com/api/developer/v1/companies \
+      -H "x-developer-api-key: $SS_API_KEY"
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+  <Step title="Find a ticket with stories">
+    List completed tickets that already have stories for that company:
 
     ```bash
-    your-cli init
+    curl "https://api.servicestories.com/api/developer/v1/service-tickets?companyId=cmp_1f2e3d4c5b6a7980&hasStories=true" \
+      -H "x-developer-api-key: $SS_API_KEY"
     ```
+
+    Note the `id` of a ticket in `items`, for example `tkt_9a8b7c6d5e4f3a21`. To get recent jobs, add `dateFrom=YYYY-MM-DD`.
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+  <Step title="Find the ticket's blog story">
+    List the ticket's stories for the blog channel:
 
     ```bash
-    your-cli start
+    curl "https://api.servicestories.com/api/developer/v1/service-stories?companyId=cmp_1f2e3d4c5b6a7980&ticketId=tkt_9a8b7c6d5e4f3a21&platform=blog" \
+      -H "x-developer-api-key: $SS_API_KEY"
     ```
+
+    The list returns summaries only, without the content. Note the story's `id`. It never changes, even when the story is edited in the app.
+  </Step>
+  <Step title="Get the full story">
+    Fetch the story to get its content:
+
+    ```bash
+    curl https://api.servicestories.com/api/developer/v1/service-stories/sty_4c2e8a1f9b7d3e05 \
+      -H "x-developer-api-key: $SS_API_KEY"
+    ```
+
+    ```json
+    {
+      "id": "sty_4c2e8a1f9b7d3e05",
+      "version": 2,
+      "updatedAt": "2026-11-20T15:04:12.000Z",
+      "platform": "blog",
+      "status": "draft",
+      "title": "Why your brakes grind and when to replace the pads",
+      "excerpt": "A grinding noise when you brake usually means the pads are worn down to the metal. On this 2019 Toyota Camry, the front pads were gone and the rotors were scored, so we…",
+      "slug": "why-your-brakes-grind-and-when-to-replace-the-pads",
+      "contentHtml": "<p>A grinding noise when you brake usually means the pads are worn down to the metal...</p>",
+      "featuredImage": "https://api.servicestories.com/api/public/media-assets/41/front-brake-replacement.jpg",
+      "seoTitle": "Why brakes grind | Acme Auto Repair",
+      "metaDescription": "Learn why brakes grind, and when to replace the pads and rotors.",
+      "structuredData": "{\"@context\":\"https://schema.org\",\"@type\":\"BlogPosting\"}"
+    }
+    ```
+
+    The response above is shortened. See [Get a service story](/api-reference/service-stories/get-a-service-story) for every field.
+  </Step>
+  <Step title="Publish it">
+    Map the fields to your website:
+
+    | Field | Use it as |
+    |---|---|
+    | `title` | The post title |
+    | `contentHtml` | The post body. It doesn't include the `<h1>`, so your site's title isn't repeated. |
+    | `featuredImage` | The featured image. Image URLs are public, permanent and end in the file extension, so you can import them into your Media Library. In WordPress, use `media_sideload_image` and set `altText` from `images` as the alt text. |
+    | `slug` | The post URL |
+    | `seoTitle`, `metaDescription` | The SEO title and meta description |
+    | `structuredData` | JSON-LD as a string. Put it as is in a `<script type="application/ld+json">` tag in the page `<head>`. |
+
+    Reading a story doesn't change it in Service Stories.
   </Step>
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## Next steps
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+<Columns cols={2}>
+  <Card title="Authentication" icon="key" href="/authentication">
+    Get an API key, what it can access, and keeping it safe.
+  </Card>
+  <Card title="API reference" icon="code" href="/api-reference/service-tickets/generate-stories">
+    Filters, every field, and story generation.
+  </Card>
+</Columns>

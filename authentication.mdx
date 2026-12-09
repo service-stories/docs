@@ -1,0 +1,57 @@
+---
+title: "Authentication"
+description: "Authenticate every request with your API key in the x-developer-api-key header."
+keywords: ["authentication", "api key", "x-developer-api-key", "agency", "401"]
+---
+
+Every request needs an API key. Send it in the `x-developer-api-key` header:
+
+```bash
+curl https://api.servicestories.com/api/developer/v1/me \
+  -H "x-developer-api-key: ss_api_your_key"
+```
+
+API keys start with `ss_api_`.
+
+## Get an API key
+
+Contact Service Stories to get an API key: [support@servicestories.com](mailto:support@servicestories.com).
+
+Any company can have API keys. The full key is shown only once, when it's created. Service Stories stores only a hash of it, so we can't show it to you again. If you lose it, ask for a new one.
+
+## What your API key can access
+
+An API key belongs to one company. It can access:
+
+- **Its own company.**
+- **Customer companies, if the company is an agency.** An agency's key can also access every connected customer company of that agency.
+
+Disconnected companies are excluded. To see which companies your key can access, call `GET /me` or `GET /companies`.
+
+- A company, ticket or story your key can't access returns `404`, as if it doesn't exist.
+- `GET /service-tickets` and `GET /service-stories` require `companyId`. Call `GET /companies` first, then list tickets or stories one company at a time.
+- To start story generation, the person who created the key needs the **Editor** role or higher in the key's company.
+
+## When a key stops working
+
+A key stops working when:
+
+- It's revoked.
+- The person who created it leaves the company, or their account is deactivated.
+
+After that, requests with the key return `401`. Contact Service Stories for a new key.
+
+## Authentication errors
+
+| When | Status | Body |
+|---|---|---|
+| The `x-developer-api-key` header is missing. | `401` | `{ "error": "Unauthorized", "message": "Missing API key" }` |
+| The key is unknown or revoked, or its creator left the company. | `401` | `{ "error": "Unauthorized", "message": "Invalid API key" }` |
+
+## Keep your API key safe
+
+Treat your API key like a password:
+
+- Call the API from your server only. Never put the key in browser code, a mobile app or a public repository.
+- Store it in an environment variable or a secrets manager.
+- If a key leaks, contact [support@servicestories.com](mailto:support@servicestories.com) to revoke it and get a new one.
