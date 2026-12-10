@@ -961,7 +961,9 @@ components:
           example: "2026-11-18T21:30:00.000Z"
         customerConcern:
           type: [string, "null"]
-          description: What the customer reported.
+          description: >-
+            What the customer reported. To protect customer privacy, contact details are replaced with
+            placeholders such as `[phone]`, `[email]` and `[name]`.
           example: Grinding noise when braking
         services:
           type: array
