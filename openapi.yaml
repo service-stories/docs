@@ -7,12 +7,10 @@ info:
     Read your companies, completed service tickets and ready-to-publish stories,
     and start story generation for a ticket.
 
-# Where the API lives. The "Try it" panel lets readers pick one.
+# Where the API lives. "Try it" sends requests here.
 servers:
   - url: https://api.servicestories.com/api/developer/v1
     description: Production
-  - url: https://api-staging.servicestories.com/api/developer/v1
-    description: Staging
 
 # Every endpoint needs an API key in the x-developer-api-key header.
 security:
